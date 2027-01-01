@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>프렛보드 음 맞히기</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="프렛보드">
+<meta name="claude:search" content="기타 프렛보드의 표시된 위치를 보고 음이름을 맞히는 연습 앱. 줄과 프렛 범위를 고를 수 있고 정답률, 연속 정답, 반응 시간을 보여준다. 지판 암기 퀴즈.">
+<style>
+:root{color-scheme:light;--bg:#eef1f0;--fg:#17211f;--sub:#566562;--card:#fff;--wood:#6b4430;--wire:#d8d5cc;--str:#f1e6c8;--dot:#ffcf3f;--ok:#17805a;--no:#c0392f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#14191a;--fg:#e8eeec;--sub:#9aaaa6;--card:#222a2b;--wood:#4a2f22;--ok:#4cc995;--no:#ff7b6e}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#14191a;--fg:#e8eeec;--sub:#9aaaa6;--card:#222a2b;--wood:#4a2f22;--ok:#4cc995;--no:#ff7b6e}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:1.3rem;margin:4px 0}
+p{margin:6px 0;color:var(--sub)}
+svg{width:100%;display:block;margin:12px 0}
+button{font:inherit;color:var(--fg);background:var(--card);border:2px solid transparent;border-radius:8px;min-height:44px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ok)}
+.notes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.notes button{font-size:1.15rem;font-weight:700;min-height:54px}
+.notes .ok{border-color:var(--ok);color:var(--ok)}
+.notes .no{border-color:var(--no);color:var(--no)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
+.row button{flex:1;min-width:44px}
+.row button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+#msg{min-height:1.5em;font-weight:700;color:var(--fg)}
+</style>
+</head>
+<body>
+<main>
+<h1>프렛보드 음 맞히기</h1>
+<p id="stat"></p>
+<svg id="neck" viewBox="0 0 360 170" role="img"></svg>
+<p>지판을 누르면 문제의 음을 다시 들을 수 있어요.</p>
+<p id="msg" aria-live="polite"></p>
+<div class="notes" id="notes"></div>
+<p>연습할 줄</p>
+<div class="row" id="strings"></div>
+<p>프렛 범위</p>
+<div class="row" id="ranges"></div>
+<div class="row"><button id="sound" aria-pressed="true">소리 켜짐</button><button id="reset">기록 초기화</button></div>
+</main>
+<script>
+const N=['C','C♯/D♭','D','D♯/E♭','E','F','F♯/G♭','G','G♯/A♭','A','A♯/B♭','B'];
+const open=[64,59,55,50,45,40], labels=['1번 E','2번 B','3번 G','4번 D','5번 A','6번 E'];
+let on=[1,1,1,1,1,1], max=12, q, start, done, sound=true, ac, verb;
+let s={right:0,total:0,streak:0,best:0,time:0};
+const $=id=>document.getElementById(id);
+function next(){
+  const list=[];
+  on.forEach((v,i)=>{if(v)for(let f=0;f<=max;f++)if(!q||q.s!==i||q.f!==f)list.push({s:i,f})});
+  q=list[Math.random()*list.length|0];done=false;start=Date.now();
+  $('msg').textContent='노란 점의 음은?';
+  [...$('notes').children].forEach(b=>b.className='');
+  draw();
+  if(ac)play(open[q.s]+q.f);
+}
+function draw(){
+  const w=320/max, x=f=>f?32+(f-.5)*w:16, y=i=>18+i*26;
+  let h='<rect x="32" y="6" width="320" height="154" fill="var(--wood)"/>';
+  for(let f=0;f<=max;f++)h+=`<path d="M${32+f*w} 6V160" stroke="var(--wire)" stroke-width="${f?2:6}"/>`;
+  [3,5,7,9,12].filter(f=>f<=max).forEach(f=>{
+    (f===12?[57,109]:[83]).forEach(c=>h+=`<circle cx="${x(f)}" cy="${c}" r="4" fill="var(--wire)" opacity=".55"/>`);
+    h+=`<text x="${x(f)}" y="170" font-size="9" text-anchor="middle" fill="var(--sub)">${f}</text>`});
+  for(let i=0;i<6;i++)h+=`<path d="M8 ${y(i)}H352" stroke="var(--str)" stroke-width="${1+i*.45}" opacity="${on[i]?1:.25}"/>`;
+  h+=`<circle cx="${x(q.f)}" cy="${y(q.s)}" r="10" fill="var(--dot)" stroke="#17211f" stroke-width="2"/>`;
+  $('neck').innerHTML=h;
+  $('neck').setAttribute('aria-label',`${q.s+1}번 줄 ${q.f}프렛`);
+}
+function stats(){
+  $('stat').textContent=s.total?`정답 ${s.right}/${s.total} (${Math.round(s.right/s.total*100)}%), 연속 ${s.streak}, 최고 ${s.best}, 평균 ${(s.time/s.total/1000).toFixed(1)}초`:'음을 눌러 시작하세요.';
+}
+function play(m){
+  if(!sound)return;
+  try{ac=ac||new AudioContext();ac.resume();
+  const sr=ac.sampleRate,f=440*2**((m-12-69)/12),len=sr*1.8|0;
+  const L=sr/f-.5,k=L|0,a=L-k,y=new Float32Array(len),noise=[];
+  let p=0;for(let i=0;i<k+2;i++){p+=.55*(Math.random()*2-1-p);noise[i]=p}
+  const pick=Math.round(k*.18);
+  for(let i=0;i<len;i++){
+    if(i<k+2)y[i]=noise[i]-noise[(i-pick+k+2)%(k+2)];
+    else y[i]=.998*.5*((1-a)*y[i-k]+y[i-k-1]+a*y[i-k-2]);
+  }
+  let peak=0;for(const v of y)peak=Math.max(peak,Math.abs(v));
+  for(let i=0;i<len;i++)y[i]*=.45/peak*Math.min(1,(len-i)/(sr*.3));
+  const buf=ac.createBuffer(1,len,sr);buf.copyToChannel(y,0);
+  const src=ac.createBufferSource(),lp=ac.createBiquadFilter(),wet=ac.createGain();
+  src.buffer=buf;lp.type='lowpass';lp.frequency.value=3800;
+  if(!verb){const n=sr*1.4|0,ir=ac.createBuffer(2,n,sr);
+    for(let c=0;c<2;c++){const r=ir.getChannelData(c);for(let i=0;i<n;i++)r[i]=(Math.random()*2-1)*(1-i/n)**3}
+    verb=ac.createConvolver();verb.buffer=ir;verb.connect(ac.destination)}
+  wet.gain.value=.22;
+  src.connect(lp).connect(ac.destination);lp.connect(wet).connect(verb);
+  src.start()}catch(e){}
+}
+function answer(n){
+  if(done)return;done=true;
+  const m=open[q.s]+q.f, a=m%12, ok=n===a, b=$('notes').children;
+  s.total++;s.time+=Date.now()-start;
+  if(ok){s.right++;s.streak++;s.best=Math.max(s.best,s.streak)}else{s.streak=0;b[n].className='no'}
+  b[a].className='ok';
+  $('msg').textContent=(ok?'정답! ':'틀렸어요. ')+`${q.s+1}번 줄 ${q.f}프렛은 ${N[a]}`;
+  play(m);stats();
+  timer=setTimeout(next,ok?1100:1800);
+}
+let timer;
+function restart(){clearTimeout(timer);next()}
+N.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>answer(i);$('notes').append(b)});
+labels.forEach((l,i)=>{const b=document.createElement('button');b.textContent=l;b.setAttribute('aria-pressed',true);
+  b.onclick=()=>{if(on[i]&&on.filter(Boolean).length===1)return;on[i]^=1;b.setAttribute('aria-pressed',!!on[i]);restart()};$('strings').append(b)});
+[5,12].forEach(r=>{const b=document.createElement('button');b.textContent=`0–${r}프렛`;b.setAttribute('aria-pressed',r===max);
+  b.onclick=()=>{max=r;[...$('ranges').children].forEach(c=>c.setAttribute('aria-pressed',c===b));restart()};$('ranges').append(b)});
+$('sound').onclick=e=>{sound=!sound;e.target.setAttribute('aria-pressed',sound);e.target.textContent=sound?'소리 켜짐':'소리 꺼짐'};
+$('reset').onclick=()=>{s={right:0,total:0,streak:0,best:0,time:0};stats()};
+$('neck').onclick=()=>play(open[q.s]+q.f);
+stats();next();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>

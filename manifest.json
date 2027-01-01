@@ -1,0 +1,1 @@
+{"name": "프렛보드 음 맞히기", "short_name": "프렛보드", "start_url": "./", "display": "standalone", "background_color": "#14191a", "theme_color": "#6b4430", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
